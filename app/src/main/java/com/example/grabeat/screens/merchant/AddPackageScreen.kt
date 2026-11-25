@@ -37,6 +37,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +56,16 @@ fun AddPackageScreen(repository: FirebaseRepository) {
     var originalValueText by remember { mutableStateOf("") }
     var quantityText by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf("") }
-    var pickupTime by remember { mutableStateOf("") }
+
+    var startHour by remember { mutableIntStateOf(17) }
+    var startMinute by remember { mutableIntStateOf(0) }
+    var endHour by remember { mutableIntStateOf(18) }
+    var endMinute by remember { mutableIntStateOf(0) }
+    var showStartTimePicker by remember { mutableStateOf(false) }
+    var showEndTimePicker by remember { mutableStateOf(false) }
+    val formattedTimeWindow =
+        "${formatTime(startHour, startMinute)} - ${formatTime(endHour, endMinute)}"
+
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
@@ -254,191 +264,294 @@ fun AddPackageScreen(repository: FirebaseRepository) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = pickupTime,
-            onValueChange = { pickupTime = it },
-            label = { Text("Ophaaltijdstip (bijv. 17:30 - 18:30)") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-
-        if (showDatePicker) {
-            DatePickerDialog(
-                onDismissRequest = { showDatePicker = false },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            datePickerState.selectedDateMillis?.let { millis ->
-                                selectedDate = formatMillisToDate(millis)
-                            }
-                            showDatePicker = false
-                        }
-                    ) {
-                        Text("Bevestigen")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDatePicker = false }) {
-                        Text("Annuleren")
-                    }
-                }
-            ) {
-                DatePicker(state = datePickerState)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
         ) {
-            OutlinedButton(
-                onClick = {
-                    photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                enabled = !isProcessingImage
-            ) {
-                Text("Galerij")
-            }
-
-            OutlinedButton(
-                onClick = {
-                    val hasPermission = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.CAMERA
-                    ) == PackageManager.PERMISSION_GRANTED
-
-                    if (hasPermission) {
-                        cameraLauncher.launch(null)
-                    } else {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                enabled = !isProcessingImage
-            ) {
-                Text("Camera")
-            }
-        }
-
-        if (isProcessingImage) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Foto verwerken...")
+                // Starttijd
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = formatTime(startHour, startMinute),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Starttijd") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showStartTimePicker = true }
+                    )
+                }
+
+                // Eindtijd
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = formatTime(endHour, endMinute),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Eindtijd") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showEndTimePicker = true }
+                    )
+                }
             }
-        }
 
-        previewBitmap?.let { bitmap ->
-            Spacer(modifier = Modifier.height(12.dp))
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = "Gekozen pakketfoto",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-        }
+            if (showStartTimePicker) {
+                val startPickerState = rememberTimePickerState(
+                    initialHour = startHour,
+                    initialMinute = startMinute,
+                    is24Hour = true
+                )
+                AlertDialog(
+                    onDismissRequest = { showStartTimePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                startHour = startPickerState.hour
+                                startMinute = startPickerState.minute
+                                if (endHour < startHour || (endHour == startHour && endMinute <= startMinute)) {
+                                    endHour = (startHour + 1) % 24
+                                    endMinute = startMinute
+                                }
+                                showStartTimePicker = false
+                            }
+                        ) {
+                            Text("Bevestigen")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showStartTimePicker = false }) {
+                            Text("Annuleren")
+                        }
+                    },
+                    text = {
+                        TimePicker(state = startPickerState)
+                    }
+                )
+            }
 
-        Spacer(modifier = Modifier.height(24.dp))
+            if (showEndTimePicker) {
+                val endPickerState = rememberTimePickerState(
+                    initialHour = endHour,
+                    initialMinute = endMinute,
+                    is24Hour = true
+                )
+                AlertDialog(
+                    onDismissRequest = { showEndTimePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                endHour = endPickerState.hour
+                                endMinute = endPickerState.minute
+                                showEndTimePicker = false
+                            }
+                        ) {
+                            Text("Bevestigen")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showEndTimePicker = false }) {
+                            Text("Annuleren")
+                        }
+                    },
+                    text = {
+                        TimePicker(state = endPickerState)
+                    }
+                )
+            }
 
-        if (statusMessage.isNotBlank()) {
-            Text(
-                text = statusMessage,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-        }
-
-        Button(
-            onClick = {
-                statusMessage = ""
-                isError = false
-
-                val price = priceText.replace(",", ".").toDoubleOrNull()
-                val originalValue = originalValueText.replace(",", ".").toDoubleOrNull()
-                val quantity = quantityText.toIntOrNull()
-                val uid = repository.currentUser()?.uid
-                val store = selectedStore
-
-                if (uid == null || store == null) {
-                    isError = true
-                    statusMessage = "Selecteer eerst een geldige winkel."
-                } else if (price == null || originalValue == null || price <= 0 || originalValue <= 0) {
-                    isError = true
-                    statusMessage = "Vul geldige bedragen in voor prijs en originele waarde."
-                } else if (quantity == null || quantity <= 0) {
-                    isError = true
-                    statusMessage = "Vul een geldig aantal pakketten in (minstens 1)."
-                } else if (imageBase64.isBlank()) {
-                    isError = true
-                    statusMessage = "Kies eerst een foto voor het pakket."
-                } else {
-                    isSaving = true
-                    coroutineScope.launch {
-                        val result = repository.addPackage(
-                            ownerId = uid,
-                            storeId = store.id,
-                            storeName = store.name,
-                            title = title,
-                            description = description,
-                            price = price,
-                            originalValue = originalValue,
-                            quantity = quantity,
-                            pickupWindow = "$selectedDate (${pickupTime.trim()})",
-                            imageBase64 = imageBase64
-                        )
-                        isSaving = false
-
-                        result.onSuccess {
-                            isError = false
-                            statusMessage = "Pakket succesvol opgeslagen!"
-                            title = ""
-                            description = ""
-                            priceText = ""
-                            originalValueText = ""
-                            quantityText = ""
-                            selectedDate = ""
-                            pickupTime = ""
-                            previewBitmap = null
-                            imageBase64 = ""
-                        }.onFailure { error ->
-                            isError = true
-                            statusMessage = "Fout bij opslaan: ${error.localizedMessage}"
+            if (showDatePicker) {
+                DatePickerDialog(
+                    onDismissRequest = { showDatePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                datePickerState.selectedDateMillis?.let { millis ->
+                                    selectedDate = formatMillisToDate(millis)
+                                }
+                                showDatePicker = false
+                            }
+                        ) {
+                            Text("Bevestigen")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDatePicker = false }) {
+                            Text("Annuleren")
                         }
                     }
+                ) {
+                    DatePicker(state = datePickerState)
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = selectedStore != null &&
-                    title.isNotBlank() &&
-                    description.isNotBlank() &&
-                    priceText.isNotBlank() &&
-                    originalValueText.isNotBlank() &&
-                    quantityText.isNotBlank() &&
-                    selectedDate.isNotBlank() &&
-                    pickupTime.isNotBlank() &&
-                    imageBase64.isNotBlank() &&
-                    !isSaving &&
-                    !isProcessingImage
-        ) {
-            if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isProcessingImage
+                ) {
+                    Text("Galerij")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val hasPermission = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+
+                        if (hasPermission) {
+                            cameraLauncher.launch(null)
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isProcessingImage
+                ) {
+                    Text("Camera")
+                }
+            }
+
+            if (isProcessingImage) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Foto verwerken...")
+                }
+            }
+
+            previewBitmap?.let { bitmap ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Gekozen pakketfoto",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 )
-            } else {
-                Text("Pakket Opslaan")
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (statusMessage.isNotBlank()) {
+                Text(
+                    text = statusMessage,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+
+            Button(
+                onClick = {
+                    statusMessage = ""
+                    isError = false
+
+                    val price = priceText.replace(",", ".").toDoubleOrNull()
+                    val originalValue = originalValueText.replace(",", ".").toDoubleOrNull()
+                    val quantity = quantityText.toIntOrNull()
+                    val uid = repository.currentUser()?.uid
+                    val store = selectedStore
+
+                    if (uid == null || store == null) {
+                        isError = true
+                        statusMessage = "Selecteer eerst een geldige winkel."
+                    } else if (price == null || originalValue == null || price <= 0 || originalValue <= 0) {
+                        isError = true
+                        statusMessage = "Vul geldige bedragen in voor prijs en originele waarde."
+                    } else if (quantity == null || quantity <= 0) {
+                        isError = true
+                        statusMessage = "Vul een geldig aantal pakketten in (minstens 1)."
+                    } else if (imageBase64.isBlank()) {
+                        isError = true
+                        statusMessage = "Kies eerst een foto voor het pakket."
+                    } else {
+                        isSaving = true
+                        coroutineScope.launch {
+                            val result = repository.addPackage(
+                                ownerId = uid,
+                                storeId = store.id,
+                                storeName = store.name,
+                                title = title,
+                                description = description,
+                                price = price,
+                                originalValue = originalValue,
+                                quantity = quantity,
+                                pickupWindow = "$selectedDate (${formattedTimeWindow.trim()})",
+                                imageBase64 = imageBase64
+                            )
+                            isSaving = false
+
+                            result.onSuccess {
+                                isError = false
+                                statusMessage = "Pakket succesvol opgeslagen!"
+                                title = ""
+                                description = ""
+                                priceText = ""
+                                originalValueText = ""
+                                quantityText = ""
+                                selectedDate = ""
+                                startHour = 17
+                                startMinute = 0
+                                endHour = 18
+                                endMinute = 0
+                                previewBitmap = null
+                                imageBase64 = ""
+                            }.onFailure { error ->
+                                isError = true
+                                statusMessage = "Fout bij opslaan: ${error.localizedMessage}"
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = selectedStore != null &&
+                        title.isNotBlank() &&
+                        description.isNotBlank() &&
+                        priceText.isNotBlank() &&
+                        originalValueText.isNotBlank() &&
+                        quantityText.isNotBlank() &&
+                        selectedDate.isNotBlank() &&
+                        imageBase64.isNotBlank() &&
+                        !isSaving &&
+                        !isProcessingImage
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Pakket Opslaan")
+                }
             }
         }
     }
@@ -447,7 +560,8 @@ fun AddPackageScreen(repository: FirebaseRepository) {
 suspend fun encodeUriToCompressedBase64(context: Context, uri: Uri): Pair<Bitmap, String>? {
     return withContext(Dispatchers.IO) {
         try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val inputStream =
+                context.contentResolver.openInputStream(uri) ?: return@withContext null
             val originalBitmap = BitmapFactory.decodeStream(inputStream)
             inputStream.close()
 
@@ -489,4 +603,8 @@ private fun formatMillisToDate(millis: Long): String {
     val formatter = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
     formatter.timeZone = TimeZone.getTimeZone("UTC")
     return formatter.format(Date(millis))
+}
+
+private fun formatTime(hour: Int, minute: Int): String {
+    return String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
 }
