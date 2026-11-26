@@ -118,6 +118,31 @@ fun CustomerHomeScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val radiusOptions = listOf(10, 15, 20)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Straal:",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                radiusOptions.forEach { radius ->
+                    FilterChip(
+                        selected = uiState.selectedRadiusKm == radius,
+                        onClick = { viewModel.setRadiusKm(radius) },
+                        label = { Text("$radius km") }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Spacer(modifier = Modifier.height(12.dp))
 
             when {

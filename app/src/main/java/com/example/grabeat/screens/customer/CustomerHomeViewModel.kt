@@ -28,6 +28,7 @@ data class CustomerHomeUiState(
     val city: String = "",
     val userLat: Double = 51.2194,
     val userLon: Double = 4.4025,
+    val selectedRadiusKm: Int = 10,
     val packages: List<FirebaseRepository.CustomerPackageItem> = emptyList(),
     val errorMessage: String = ""
 )
@@ -135,21 +136,33 @@ class CustomerHomeViewModel(
         loadAndSortPackages(latitude, longitude)
     }
 
+    private var allPackagesWithDistance: List<FirebaseRepository.CustomerPackageItem> = emptyList()
+
+    fun setRadiusKm(radiusKm: Int) {
+        applyRadiusFilter(radiusKm)
+    }
+
+    private fun applyRadiusFilter(radiusKm: Int) {
+        val filtered = allPackagesWithDistance.filter { it.distanceKm <= radiusKm.toDouble() }
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                selectedRadiusKm = radiusKm,
+                packages = filtered,
+                errorMessage = ""
+            )
+        }
+    }
+
     private suspend fun loadAndSortPackages(userLat: Double, userLon: Double) {
         repository.getAvailablePackagesWithStores()
             .onSuccess { rawPackages ->
-                val sorted = rawPackages.map { pkg ->
+                allPackagesWithDistance = rawPackages.map { pkg ->
                     val dist = calculateDistanceKm(userLat, userLon, pkg.storeLat, pkg.storeLon)
                     pkg.copy(distanceKm = dist)
                 }.sortedBy { it.distanceKm }
 
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        packages = sorted,
-                        errorMessage = ""
-                    )
-                }
+                applyRadiusFilter(_uiState.value.selectedRadiusKm)
             }
             .onFailure { error ->
                 _uiState.update {
@@ -160,7 +173,6 @@ class CustomerHomeViewModel(
                 }
             }
     }
-
     private fun calculateDistanceKm(
         lat1: Double,
         lon1: Double,
