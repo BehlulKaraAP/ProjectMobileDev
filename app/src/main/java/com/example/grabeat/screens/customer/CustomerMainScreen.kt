@@ -75,7 +75,7 @@ fun CustomerMainScreen(
                 CustomerHomeScreen(repository = repository)
             }
             composable(CustomerScreen.Map.route) {
-                CustomerPlaceholderScreen(title = "Winkels op de kaart")
+                CustomerMapScreen(repository = repository)
             }
             composable(CustomerScreen.Reservations.route) {
                 CustomerPlaceholderScreen(title = "Mijn reservaties")

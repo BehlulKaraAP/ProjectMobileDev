@@ -407,5 +407,70 @@ class FirebaseRepository {
             Result.failure(e)
         }
     }
+
+    data class StoreWithPackages(
+        val storeId: String,
+        val name: String,
+        val category: String,
+        val address: String,
+        val latitude: Double,
+        val longitude: Double,
+        val distanceKm: Double = 0.0,
+        val availablePackages: List<CustomerPackageItem> = emptyList()
+    )
+
+    suspend fun getStoresWithAvailablePackages(): Result<List<StoreWithPackages>> {
+        return try {
+            val storesSnapshot = db.collection("stores").get().await()
+            val bagsSnapshot = db.collection("bags")
+                .whereGreaterThan("quantity", 0)
+                .get()
+                .await()
+
+            val storeDocs = storesSnapshot.documents.associateBy { it.id }
+
+            val packagesByStore = bagsSnapshot.documents.mapNotNull { bagDoc ->
+                val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
+                val storeDoc = storeDocs[storeId]
+                val geoPoint = storeDoc?.getGeoPoint("location")
+
+                CustomerPackageItem(
+                    bagId = bagDoc.id,
+                    storeId = storeId,
+                    storeName = bagDoc.getString("storeName")
+                        ?: storeDoc?.getString("name")
+                        ?: "Onbekende winkel",
+                    storeCategory = storeDoc?.getString("category") ?: "",
+                    storeAddress = storeDoc?.getString("address") ?: "",
+                    storeLat = geoPoint?.latitude ?: 0.0,
+                    storeLon = geoPoint?.longitude ?: 0.0,
+                    title = bagDoc.getString("title") ?: "Verrassingspakket",
+                    description = bagDoc.getString("description") ?: "",
+                    price = bagDoc.getDouble("price") ?: 0.0,
+                    originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
+                    quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
+                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    imageBase64 = bagDoc.getString("imageBase64") ?: ""
+                )
+            }.groupBy { it.storeId }
+
+            val storesWithPackages = storesSnapshot.documents.mapNotNull { storeDoc ->
+                val geoPoint = storeDoc.getGeoPoint("location") ?: return@mapNotNull null
+                StoreWithPackages(
+                    storeId = storeDoc.id,
+                    name = storeDoc.getString("name") ?: "Onbekende winkel",
+                    category = storeDoc.getString("category") ?: "",
+                    address = storeDoc.getString("address") ?: "",
+                    latitude = geoPoint.latitude,
+                    longitude = geoPoint.longitude,
+                    availablePackages = packagesByStore[storeDoc.id] ?: emptyList()
+                )
+            }
+
+            Result.success(storesWithPackages)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
