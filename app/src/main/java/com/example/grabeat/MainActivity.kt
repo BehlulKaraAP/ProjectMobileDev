@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.grabeat.data.FirebaseRepository
 import com.example.grabeat.screens.AuthScreen
+import com.example.grabeat.screens.customer.CustomerMainScreen
 import com.example.grabeat.screens.merchant.MerchantMainScreen
 import com.example.grabeat.ui.theme.GrabEatTheme
 import java.io.File
@@ -88,17 +89,10 @@ class MainActivity : ComponentActivity() {
                                     })
                                 }
                                 "customer" -> {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("Welkom")
-                                            androidx.compose.material3.Button(onClick = {
-                                                repository.logout()
-                                                isLoggedIn = false
-                                            }) {
-                                                Text("Uitloggen")
-                                            }
-                                        }
-                                    }
+                                    CustomerMainScreen(repository, onLogout = {
+                                        repository.logout()
+                                        isLoggedIn = false
+                                    })
                                 }
                                 else -> {
                                     Text("Fout rol onbekend")

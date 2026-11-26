@@ -300,5 +300,112 @@ class FirebaseRepository {
             Result.failure(e)
         }
     }
+
+    data class CustomerLocation(
+        val latitude: Double,
+        val longitude: Double,
+        val city: String
+    )
+
+    data class CustomerPackageItem(
+        val bagId: String,
+        val storeId: String,
+        val storeName: String,
+        val storeCategory: String,
+        val storeAddress: String,
+        val storeLat: Double,
+        val storeLon: Double,
+        val title: String,
+        val description: String,
+        val price: Double,
+        val originalValue: Double,
+        val quantity: Int,
+        val pickupWindow: String,
+        val imageBase64: String,
+        val distanceKm: Double = 0.0
+    )
+
+    suspend fun getCustomerSavedLocation(uid: String): Result<CustomerLocation?> {
+        return try {
+            val doc = db.collection("users").document(uid).get().await()
+            val geoPoint = doc.getGeoPoint("location")
+            val city = doc.getString("city") ?: ""
+            if (geoPoint != null && city.isNotBlank()) {
+                Result.success(CustomerLocation(geoPoint.latitude, geoPoint.longitude, city))
+            } else {
+                Result.success(null)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveCustomerLocation(
+        uid: String,
+        latitude: Double,
+        longitude: Double,
+        city: String
+    ): Result<Unit> {
+        return try {
+            val updates = mapOf(
+                "location" to com.google.firebase.firestore.GeoPoint(latitude, longitude),
+                "city" to city
+            )
+            db.collection("users").document(uid).set(
+                updates,
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getAvailablePackagesWithStores(): Result<List<CustomerPackageItem>> {
+        return try {
+            // 1. Haal alle pakketten op waarvan nog voorraad is
+            val bagsSnapshot = db.collection("bags")
+                .whereGreaterThan("quantity", 0)
+                .get()
+                .await()
+
+            if (bagsSnapshot.isEmpty) {
+                return Result.success(emptyList())
+            }
+
+            // 2. Haal alle winkels op zodat we de locatie (GeoPoint) per winkel kennen
+            val storesSnapshot = db.collection("stores").get().await()
+            val storeDocs = storesSnapshot.documents.associateBy { it.id }
+
+            val items = bagsSnapshot.documents.mapNotNull { bagDoc ->
+                val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
+                val storeDoc = storeDocs[storeId]
+                val geoPoint = storeDoc?.getGeoPoint("location")
+
+                CustomerPackageItem(
+                    bagId = bagDoc.id,
+                    storeId = storeId,
+                    storeName = bagDoc.getString("storeName")
+                        ?: storeDoc?.getString("name")
+                        ?: "Onbekende winkel",
+                    storeCategory = storeDoc?.getString("category") ?: "",
+                    storeAddress = storeDoc?.getString("address") ?: "",
+                    storeLat = geoPoint?.latitude ?: 0.0,
+                    storeLon = geoPoint?.longitude ?: 0.0,
+                    title = bagDoc.getString("title") ?: "Verrassingspakket",
+                    description = bagDoc.getString("description") ?: "",
+                    price = bagDoc.getDouble("price") ?: 0.0,
+                    originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
+                    quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
+                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    imageBase64 = bagDoc.getString("imageBase64") ?: ""
+                )
+            }
+
+            Result.success(items)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
