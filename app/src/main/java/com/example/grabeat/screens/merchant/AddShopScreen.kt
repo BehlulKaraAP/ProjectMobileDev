@@ -3,6 +3,7 @@ package com.example.grabeat.screens.merchant
 import android.content.Context
 import android.location.Geocoder
 import android.os.Build
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -120,8 +121,10 @@ fun AddShopScreen(repository: FirebaseRepository) {
                         val startPoint = GeoPoint(51.2194, 4.4025)
                         controller.setCenter(startPoint)
 
-                        setOnTouchListener { view, _ ->
-                            view.parent.requestDisallowInterceptTouchEvent(true)
+                        setOnTouchListener { v, event ->
+                            if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
                             false
                         }
 
