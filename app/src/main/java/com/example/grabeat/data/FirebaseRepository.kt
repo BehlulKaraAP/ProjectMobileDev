@@ -472,5 +472,44 @@ class FirebaseRepository {
             Result.failure(e)
         }
     }
+
+    suspend fun reservePackage(
+        bagId: String,
+        storeId: String,
+        customerId: String,
+        quantity: Int
+    ): Result<String> {
+        return try {
+            val bagRef = db.collection("bags").document(bagId)
+            val newReservationRef = db.collection("reservations").document()
+            val pickupCode = "GE-${(1000..9999).random()}"
+
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(bagRef)
+                val currentQuantity = snapshot.getLong("quantity")?.toInt() ?: 0
+
+                if (currentQuantity < quantity) {
+                    throw Exception("Niet genoeg pakketten meer beschikbaar.")
+                }
+
+                transaction.update(bagRef, "quantity", currentQuantity - quantity)
+
+                val reservationData = hashMapOf(
+                    "bagId" to bagId,
+                    "storeId" to storeId,
+                    "customerId" to customerId,
+                    "pickupCode" to pickupCode,
+                    "quantity" to quantity,
+                    "status" to "Gereserveerd",
+                    "createdAt" to com.google.firebase.Timestamp.now()
+                )
+                transaction.set(newReservationRef, reservationData)
+            }.await()
+
+            Result.success(pickupCode)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 

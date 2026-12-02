@@ -34,6 +34,7 @@ import java.util.Locale
 @Composable
 fun CustomerMapScreen(
     repository: FirebaseRepository,
+    onPackageClick: (FirebaseRepository.CustomerPackageItem) -> Unit,
     viewModel: CustomerMapViewModel = viewModel(
         factory = CustomerMapViewModel.Factory(repository)
     )
@@ -139,14 +140,19 @@ fun CustomerMapScreen(
             ModalBottomSheet(
                 onDismissRequest = { viewModel.dismissSelectedStore() }
             ) {
-                StorePackagesSheetContent(store = selectedStore)
+                StorePackagesSheetContent(store = selectedStore,
+                    onPackageClick = {pkg ->
+                        viewModel.dismissSelectedStore()
+                        onPackageClick(pkg)
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackages) {
+private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackages, onPackageClick: (FirebaseRepository.CustomerPackageItem) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -222,7 +228,9 @@ private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackage
                 modifier = Modifier.heightIn(max = 360.dp)
             ) {
                 items(store.availablePackages, key = { it.bagId }) { pkg ->
-                    MapStorePackageRow(item = pkg)
+                    MapStorePackageRow(item = pkg,
+                        onClick = {onPackageClick(pkg)}
+                    )
                 }
             }
         }
@@ -230,12 +238,13 @@ private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackage
 }
 
 @Composable
-private fun MapStorePackageRow(item: FirebaseRepository.CustomerPackageItem) {
+private fun MapStorePackageRow(item: FirebaseRepository.CustomerPackageItem, onClick: () -> Unit) {
     val bitmap = remember(item.imageBase64) {
         decodeBase64ToBitmap(item.imageBase64)
     }
 
     Card(
+        onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)

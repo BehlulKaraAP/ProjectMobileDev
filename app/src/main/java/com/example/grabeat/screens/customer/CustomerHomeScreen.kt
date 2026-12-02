@@ -49,6 +49,7 @@ import kotlin.coroutines.resume
 @Composable
 fun CustomerHomeScreen(
     repository: FirebaseRepository,
+    onPackageClick: (FirebaseRepository.CustomerPackageItem) -> Unit,
     viewModel: CustomerHomeViewModel = viewModel(
         factory = CustomerHomeViewModel.Factory(repository)
     )
@@ -191,7 +192,7 @@ fun CustomerHomeScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(uiState.packages, key = { it.bagId }) { pkg ->
-                            CustomerPackageCard(item = pkg)
+                            CustomerPackageCard(item = pkg, onClick = {onPackageClick(pkg) })
                         }
                     }
                 }
@@ -393,12 +394,13 @@ private suspend fun geocodePlaceName(
 }
 
 @Composable
-fun CustomerPackageCard(item: FirebaseRepository.CustomerPackageItem) {
+fun CustomerPackageCard(item: FirebaseRepository.CustomerPackageItem, onClick: () -> Unit) {
     val bitmap = remember(item.imageBase64) {
         decodeBase64ToBitmap(item.imageBase64)
     }
 
     Card(
+        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

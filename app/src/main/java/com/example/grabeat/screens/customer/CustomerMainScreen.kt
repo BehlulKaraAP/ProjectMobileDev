@@ -4,9 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -14,10 +15,12 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.compose.runtime.setValue
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.grabeat.data.FirebaseRepository
 import com.example.grabeat.R
+import com.example.grabeat.screens.merchant.ProfilePlaceholderScreen
 
 sealed class CustomerScreen(val route: String, val title: String, val iconResId: Int) {
     object Home : CustomerScreen("customer_home", "Pakketten", R.drawable.home)
@@ -32,6 +35,7 @@ fun CustomerMainScreen(
     onLogout: () -> Unit
 ) {
     val navController = rememberNavController()
+    var selectedPackage by remember { mutableStateOf<FirebaseRepository.CustomerPackageItem?>(null) }
     val items = listOf(
         CustomerScreen.Home,
         CustomerScreen.Map,
@@ -72,19 +76,33 @@ fun CustomerMainScreen(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(CustomerScreen.Home.route) {
-                CustomerHomeScreen(repository = repository)
+                CustomerHomeScreen(repository = repository, onPackageClick = {pkg ->
+                    selectedPackage = pkg
+                    navController.navigate("package_detail")
+                })
             }
             composable(CustomerScreen.Map.route) {
-                CustomerMapScreen(repository = repository)
+                CustomerMapScreen(repository = repository, onPackageClick = {pkg ->
+                    selectedPackage = pkg
+                    navController.navigate("package_detail")
+                })
+            }
+            composable("package_detail") {
+                selectedPackage?.let { pkg ->
+                    PackageDetailScreen(
+                        pkg = pkg,
+                        repository = repository,
+                        onNavigateBack = {
+                            navController.popBackStack()
+                        }
+                    )
+                }
             }
             composable(CustomerScreen.Reservations.route) {
                 CustomerPlaceholderScreen(title = "Mijn reservaties")
             }
             composable(CustomerScreen.Profile.route) {
-                CustomerProfilePlaceholder(
-                    repository = repository,
-                    onLogout = onLogout
-                )
+                ProfilePlaceholderScreen("Profiel", onLogout)
             }
         }
     }
@@ -105,38 +123,13 @@ private fun CustomerPlaceholderScreen(title: String) {
 }
 
 @Composable
-private fun CustomerProfilePlaceholder(
-    repository: FirebaseRepository,
-    onLogout: () -> Unit
-) {
-    val email = repository.currentUser()?.email ?: "Klant"
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "Mijn Profiel",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = email,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = onLogout,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error
-            )
-        ) {
-            Text("Uitloggen")
+fun ProfilePlaceholderScreen(title: String, onLogout: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text = title, style = MaterialTheme.typography.headlineMedium)
+            Button(onClick = onLogout, modifier = Modifier.padding(top = 16.dp)) {
+                Text("Uitloggen")
+            }
         }
     }
 }
