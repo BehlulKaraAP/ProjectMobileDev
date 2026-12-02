@@ -7,6 +7,11 @@ import kotlinx.coroutines.tasks.await
 import com.google.firebase.firestore.GeoPoint
 import kotlin.text.get
 import kotlin.text.toInt
+import com.google.firebase.firestore.DocumentSnapshot
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 
 class FirebaseRepository {
 
@@ -509,6 +514,119 @@ class FirebaseRepository {
             Result.success(pickupCode)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+    private fun observeStoreDocuments(): Flow<Result<List<DocumentSnapshot>>> = callbackFlow {
+        val listener = db.collection("stores")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(Result.failure(error))
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    trySend(Result.success(snapshot.documents))
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
+    private fun observeAvailableBagDocuments(): Flow<Result<List<DocumentSnapshot>>> = callbackFlow {
+        val listener = db.collection("bags")
+            .whereGreaterThan("quantity", 0)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(Result.failure(error))
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    trySend(Result.success(snapshot.documents))
+                }
+            }
+        awaitClose { listener.remove() }
+    }
+
+    // Live stream voor het startscherm (alle beschikbare pakketten)
+    fun observeAvailablePackagesWithStores(): Flow<Result<List<CustomerPackageItem>>> {
+        return combine(observeStoreDocuments(), observeAvailableBagDocuments()) { storesRes, bagsRes ->
+            val storeDocsList = storesRes.getOrElse { return@combine Result.failure(it) }
+            val bagDocsList = bagsRes.getOrElse { return@combine Result.failure(it) }
+
+            val storeDocs = storeDocsList.associateBy { it.id }
+
+            val items = bagDocsList.mapNotNull { bagDoc ->
+                val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
+                val storeDoc = storeDocs[storeId]
+                val geoPoint = storeDoc?.getGeoPoint("location")
+
+                CustomerPackageItem(
+                    bagId = bagDoc.id,
+                    storeId = storeId,
+                    storeName = bagDoc.getString("storeName")
+                        ?: storeDoc?.getString("name")
+                        ?: "Onbekende winkel",
+                    storeCategory = storeDoc?.getString("category") ?: "",
+                    storeAddress = storeDoc?.getString("address") ?: "",
+                    storeLat = geoPoint?.latitude ?: 0.0,
+                    storeLon = geoPoint?.longitude ?: 0.0,
+                    title = bagDoc.getString("title") ?: "Verrassingspakket",
+                    description = bagDoc.getString("description") ?: "",
+                    price = bagDoc.getDouble("price") ?: 0.0,
+                    originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
+                    quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
+                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    imageBase64 = bagDoc.getString("imageBase64") ?: ""
+                )
+            }
+            Result.success(items)
+        }
+    }
+
+    // Live stream voor het kaartscherm (winkels + hun actuele pakketten)
+    fun observeStoresWithAvailablePackages(): Flow<Result<List<StoreWithPackages>>> {
+        return combine(observeStoreDocuments(), observeAvailableBagDocuments()) { storesRes, bagsRes ->
+            val storeDocsList = storesRes.getOrElse { return@combine Result.failure(it) }
+            val bagDocsList = bagsRes.getOrElse { return@combine Result.failure(it) }
+
+            val storeDocs = storeDocsList.associateBy { it.id }
+
+            val packagesByStore = bagDocsList.mapNotNull { bagDoc ->
+                val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
+                val storeDoc = storeDocs[storeId]
+                val geoPoint = storeDoc?.getGeoPoint("location")
+
+                CustomerPackageItem(
+                    bagId = bagDoc.id,
+                    storeId = storeId,
+                    storeName = bagDoc.getString("storeName")
+                        ?: storeDoc?.getString("name")
+                        ?: "Onbekende winkel",
+                    storeCategory = storeDoc?.getString("category") ?: "",
+                    storeAddress = storeDoc?.getString("address") ?: "",
+                    storeLat = geoPoint?.latitude ?: 0.0,
+                    storeLon = geoPoint?.longitude ?: 0.0,
+                    title = bagDoc.getString("title") ?: "Verrassingspakket",
+                    description = bagDoc.getString("description") ?: "",
+                    price = bagDoc.getDouble("price") ?: 0.0,
+                    originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
+                    quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
+                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    imageBase64 = bagDoc.getString("imageBase64") ?: ""
+                )
+            }.groupBy { it.storeId }
+
+            val storesWithPackages = storeDocsList.mapNotNull { storeDoc ->
+                val geoPoint = storeDoc.getGeoPoint("location") ?: return@mapNotNull null
+                StoreWithPackages(
+                    storeId = storeDoc.id,
+                    name = storeDoc.getString("name") ?: "Onbekende winkel",
+                    category = storeDoc.getString("category") ?: "",
+                    address = storeDoc.getString("address") ?: "",
+                    latitude = geoPoint.latitude,
+                    longitude = geoPoint.longitude,
+                    availablePackages = packagesByStore[storeDoc.id] ?: emptyList()
+                )
+            }
+            Result.success(storesWithPackages)
         }
     }
 }

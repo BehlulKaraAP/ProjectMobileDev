@@ -40,10 +40,32 @@ class CustomerHomeViewModel(
     private val _uiState = MutableStateFlow(CustomerHomeUiState())
     val uiState: StateFlow<CustomerHomeUiState> = _uiState.asStateFlow()
 
+    private var latestRawPackages: List<FirebaseRepository.CustomerPackageItem> = emptyList()
+    private var hasReceivedFirstSnapshot = false
+
     init {
+        observeRealtimePackages()
         checkInitialLocation()
     }
 
+    private fun observeRealtimePackages() {
+        viewModelScope.launch {
+            repository.observeAvailablePackagesWithStores().collect { result ->
+                result.onSuccess { rawPackages ->
+                    latestRawPackages = rawPackages
+                    hasReceivedFirstSnapshot = true
+                    recalculateAndFilter()
+                }.onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Kon pakketten niet laden: ${error.localizedMessage}"
+                        )
+                    }
+                }
+            }
+        }
+    }
     private fun checkInitialLocation() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = "") }
@@ -61,7 +83,7 @@ class CustomerHomeViewModel(
                             showMapPicker = false
                         )
                     }
-                    loadAndSortPackages(savedLocation.latitude, savedLocation.longitude)
+                    recalculateAndFilter()
                     return@launch
                 }
             }
@@ -75,6 +97,33 @@ class CustomerHomeViewModel(
         }
     }
 
+    private fun recalculateAndFilter() {
+        val current = _uiState.value
+        if (current.shouldRequestPermission || current.showMapPicker || !hasReceivedFirstSnapshot) {
+            return
+        }
+
+        val filteredAndSorted = latestRawPackages
+            .map { pkg ->
+                val dist = calculateDistanceKm(
+                    current.userLat,
+                    current.userLon,
+                    pkg.storeLat,
+                    pkg.storeLon
+                )
+                pkg.copy(distanceKm = dist)
+            }
+            .filter { it.distanceKm <= current.selectedRadiusKm.toDouble() }
+            .sortedBy { it.distanceKm }
+
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                packages = filteredAndSorted,
+                errorMessage = ""
+            )
+        }
+    }
     fun onPermissionResult(granted: Boolean, context: Context) {
         _uiState.update { it.copy(shouldRequestPermission = false) }
         if (granted) {
@@ -133,46 +182,48 @@ class CustomerHomeViewModel(
                 city = municipality
             )
         }
-        loadAndSortPackages(latitude, longitude)
+        recalculateAndFilter()
     }
 
-    private var allPackagesWithDistance: List<FirebaseRepository.CustomerPackageItem> = emptyList()
+ //   private var allPackagesWithDistance: List<FirebaseRepository.CustomerPackageItem> = emptyList()
 
     fun setRadiusKm(radiusKm: Int) {
-        applyRadiusFilter(radiusKm)
+//        applyRadiusFilter(radiusKm)
+        _uiState.update { it.copy(selectedRadiusKm = radiusKm) }
+        recalculateAndFilter()
     }
 
-    private fun applyRadiusFilter(radiusKm: Int) {
-        val filtered = allPackagesWithDistance.filter { it.distanceKm <= radiusKm.toDouble() }
-        _uiState.update {
-            it.copy(
-                isLoading = false,
-                selectedRadiusKm = radiusKm,
-                packages = filtered,
-                errorMessage = ""
-            )
-        }
-    }
+//    private fun applyRadiusFilter(radiusKm: Int) {
+//        val filtered = allPackagesWithDistance.filter { it.distanceKm <= radiusKm.toDouble() }
+//        _uiState.update {
+//            it.copy(
+//                isLoading = false,
+//                selectedRadiusKm = radiusKm,
+//                packages = filtered,
+//                errorMessage = ""
+//            )
+//        }
+//    }
 
-    private suspend fun loadAndSortPackages(userLat: Double, userLon: Double) {
-        repository.getAvailablePackagesWithStores()
-            .onSuccess { rawPackages ->
-                allPackagesWithDistance = rawPackages.map { pkg ->
-                    val dist = calculateDistanceKm(userLat, userLon, pkg.storeLat, pkg.storeLon)
-                    pkg.copy(distanceKm = dist)
-                }.sortedBy { it.distanceKm }
-
-                applyRadiusFilter(_uiState.value.selectedRadiusKm)
-            }
-            .onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Kon pakketten niet laden: ${error.localizedMessage}"
-                    )
-                }
-            }
-    }
+//    private suspend fun loadAndSortPackages(userLat: Double, userLon: Double) {
+//        repository.getAvailablePackagesWithStores()
+//            .onSuccess { rawPackages ->
+//                allPackagesWithDistance = rawPackages.map { pkg ->
+//                    val dist = calculateDistanceKm(userLat, userLon, pkg.storeLat, pkg.storeLon)
+//                    pkg.copy(distanceKm = dist)
+//                }.sortedBy { it.distanceKm }
+//
+//                applyRadiusFilter(_uiState.value.selectedRadiusKm)
+//            }
+//            .onFailure { error ->
+//                _uiState.update {
+//                    it.copy(
+//                        isLoading = false,
+//                        errorMessage = "Kon pakketten niet laden: ${error.localizedMessage}"
+//                    )
+//                }
+//            }
+//    }
     private fun calculateDistanceKm(
         lat1: Double,
         lon1: Double,

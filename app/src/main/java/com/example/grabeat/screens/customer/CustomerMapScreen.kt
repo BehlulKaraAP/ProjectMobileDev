@@ -319,7 +319,7 @@ private fun MapStorePackageRow(item: FirebaseRepository.CustomerPackageItem, onC
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Nog ${item.quantity} over",
+                        text = "Nog ${item.quantity} beschikbaar",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold

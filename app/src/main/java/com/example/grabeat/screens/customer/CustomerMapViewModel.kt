@@ -8,6 +8,7 @@ import com.example.grabeat.data.FirebaseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -50,8 +51,15 @@ class CustomerMapViewModel(
                 }
             }
 
-            repository.getStoresWithAvailablePackages()
-                .onSuccess { rawStores ->
+            _uiState.update {
+                it.copy(
+                    userLat = lat,
+                    userLon = lon,
+                    hasUserLocation = hasLocation
+                )
+            }
+            repository.observeStoresWithAvailablePackages().collect { result ->
+                result.onSuccess { rawStores ->
                     val storesWithDistance = rawStores.map { store ->
                         val dist = calculateDistanceKm(lat, lon, store.latitude, store.longitude)
                         val updatedPackages = store.availablePackages.map { pkg ->
@@ -63,17 +71,19 @@ class CustomerMapViewModel(
                         )
                     }.sortedBy { it.distanceKm }
 
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val updatedSelectedStore = state.selectedStore?.let { currentSelected ->
+                            storesWithDistance.find { it.storeId == currentSelected.storeId }
+                        }
+
+                        state.copy(
                             isLoading = false,
-                            userLat = lat,
-                            userLon = lon,
-                            hasUserLocation = hasLocation,
-                            stores = storesWithDistance
+                            stores = storesWithDistance,
+                            selectedStore = updatedSelectedStore,
+                            errorMessage = ""
                         )
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -81,6 +91,7 @@ class CustomerMapViewModel(
                         )
                     }
                 }
+            }
         }
     }
 
