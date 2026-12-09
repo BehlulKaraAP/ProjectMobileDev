@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,46 +13,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.grabeat.data.FirebaseRepository
 import java.util.Locale
 
 @Composable
 fun OverviewPackage(repository: FirebaseRepository) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-
-    var bags by remember { mutableStateOf<List<FirebaseRepository.MerchantPackage>>(emptyList()) }
-    var reservations by remember { mutableStateOf<List<FirebaseRepository.MerchantReservation>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        val uid = repository.currentUser()?.uid
-        if (uid != null) {
-            isLoading = true
-            repository.getPackagesForOwner(uid)
-                .onSuccess { fetchedBags ->
-                    bags = fetchedBags
-                    errorMessage = ""
-                }
-                .onFailure { error ->
-                    errorMessage = "Kon pakketten niet laden: ${error.localizedMessage}"
-                }
-
-            repository.getReservationsForOwner(uid)
-                .onSuccess { fetchedReservations ->
-                    reservations = fetchedReservations
-                }
-            isLoading = false
-        } else {
-            isLoading = false
-        }
-    }
+    val viewModel: MerchantHomeViewModel = viewModel<MerchantHomeViewModel>(
+        factory = MerchantHomeViewModel.Factory(repository)
+    )
+    val uiState by viewModel.uiState.collectAsState()
 
     Column(
         modifier = Modifier
@@ -64,58 +40,59 @@ fun OverviewPackage(repository: FirebaseRepository) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (selectedTab == 0) {
+            if (uiState.selectedTab == 0) {
                 Button(
-                    onClick = { selectedTab = 0 },
+                    onClick = { viewModel.selectTab(0) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Mijn pakketten")
                 }
                 OutlinedButton(
-                    onClick = { selectedTab = 1 },
+                    onClick = { viewModel.selectTab(1) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Reservaties (${reservations.size})")
+                    Text("Reservaties (${uiState.reservations.size})")
                 }
             } else {
                 OutlinedButton(
-                    onClick = { selectedTab = 0 },
+                    onClick = { viewModel.selectTab(0) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Mijn pakketten")
                 }
                 Button(
-                    onClick = { selectedTab = 1 },
+                    onClick = { viewModel.selectTab(1) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Reservaties (${reservations.size})")
+                    Text("Reservaties (${uiState.reservations.size})")
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (selectedTab == 0) {
+        if (uiState.selectedTab == 0) {
             when {
-                errorMessage.isNotBlank() -> {
+                uiState.isLoadingPackages -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+                uiState.errorMessage.isNotBlank() -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = errorMessage,
+                            text = uiState.errorMessage,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
-                bags.isEmpty() -> {
+                uiState.packages.isEmpty() -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -140,52 +117,144 @@ fun OverviewPackage(repository: FirebaseRepository) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(bags, key = { it.id }) { bag ->
+                        items(uiState.packages, key = { it.id }) { bag ->
                             MerchantBagCard(bag = bag)
                         }
                     }
                 }
             }
         } else {
-            if (reservations.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Nog geen reservaties",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Wanneer een klant een pakket reserveert komt dat hier",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            when {
+                uiState.isLoadingReservations -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
                     }
                 }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(reservations, key = { it.id }) { reservation ->
-                        MerchantReservationCard(reservation = reservation)
+                uiState.reservations.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Nog geen reservaties",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Wanneer een klant een pakket reserveert komt dat hier",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(uiState.reservations, key = { it.id }) { reservation ->
+                            MerchantReservationCard(
+                                reservation = reservation,
+                                onClick = { viewModel.onReservationClick(reservation) }
+                            )
+                        }
                     }
                 }
             }
         }
     }
+
+    val selectedReservation = uiState.selectedReservation
+    if (selectedReservation != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissReservationDialog() },
+            title = {
+                Text(
+                    text = "Reservatie afhandelen",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Ophaalcode: ${selectedReservation.pickupCode}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Klant: ${selectedReservation.customerName}")
+                    Text("Pakket: ${selectedReservation.quantity}x ${selectedReservation.bagTitle}")
+                    Text("Winkel: ${selectedReservation.storeName}")
+                    Text(
+                        text = String.format(Locale.GERMANY, "Totaal: €%.2f", selectedReservation.totalPrice),
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    if (uiState.errorMessage.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = uiState.errorMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.changeReservationStatus("Opgehaald") },
+                    enabled = !uiState.isUpdatingStatus
+                ) {
+                    Text("Opgehaald")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { viewModel.changeReservationStatus("Geannuleerd") },
+                    enabled = !uiState.isUpdatingStatus,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Annuleren")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-fun MerchantReservationCard(reservation: FirebaseRepository.MerchantReservation) {
+fun MerchantReservationCard(
+    reservation: FirebaseRepository.MerchantReservation,
+    onClick: () -> Unit
+) {
+    val isActive = reservation.status.equals("Gereserveerd", ignoreCase = true) ||
+            reservation.status.equals("reserved", ignoreCase = true)
+
+    val (badgeBgColor, badgeTextColor) = when (reservation.status) {
+        "Opgehaald" -> Color(0xFFDFF5E3) to Color(0xFF1B6B2E)
+        "Geannuleerd" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
     Card(
+        onClick = onClick,
+        enabled = isActive,
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 2.dp else 0.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            }
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -202,13 +271,14 @@ fun MerchantReservationCard(reservation: FirebaseRepository.MerchantReservation)
                 )
 
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = badgeBgColor,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
                         text = reservation.status,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeTextColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -232,7 +302,6 @@ fun MerchantReservationCard(reservation: FirebaseRepository.MerchantReservation)
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Ophaalcode badge
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(8.dp)
@@ -269,6 +338,7 @@ fun MerchantReservationCard(reservation: FirebaseRepository.MerchantReservation)
         }
     }
 }
+
 @Composable
 fun MerchantBagCard(bag: FirebaseRepository.MerchantPackage) {
     val bitmap = remember(bag.imageBase64) {

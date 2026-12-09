@@ -99,7 +99,7 @@ fun CustomerMainScreen(
                 }
             }
             composable(CustomerScreen.Reservations.route) {
-                CustomerPlaceholderScreen(title = "Mijn reservaties")
+                CustomerReservationsScreen(repository = repository)
             }
             composable(CustomerScreen.Profile.route) {
                 ProfilePlaceholderScreen("Profiel", onLogout)

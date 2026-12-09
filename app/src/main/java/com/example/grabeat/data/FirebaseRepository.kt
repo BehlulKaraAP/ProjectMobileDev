@@ -1,17 +1,17 @@
 package com.example.grabeat.data
 
-import android.R
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.firestore.GeoPoint
-import kotlin.text.get
-import kotlin.text.toInt
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import com.example.grabeat.data.local.ReservationDao
+import com.example.grabeat.data.local.ReservationEntity
+import kotlinx.coroutines.launch
 
 class FirebaseRepository {
 
@@ -627,6 +627,227 @@ class FirebaseRepository {
                 )
             }
             Result.success(storesWithPackages)
+        }
+    }
+
+    fun observeCustomerReservationsOfflineFirst(
+        customerId: String,
+        reservationDao: ReservationDao
+    ): Flow<List<ReservationEntity>> = callbackFlow {
+        val roomJob = launch {
+            reservationDao.observeReservationsForCustomer(customerId).collect { cachedList ->
+                trySend(cachedList)
+            }
+        }
+
+        val firestoreListener = db.collection("reservations")
+            .whereEqualTo("customerId", customerId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+
+                launch {
+                    val bagIds = snapshot.documents.mapNotNull { it.getString("bagId") }.distinct()
+                    val storeIds = snapshot.documents.mapNotNull { it.getString("storeId") }.distinct()
+
+                    val bagMap = try {
+                        if (bagIds.isEmpty()) emptyMap()
+                        else db.collection("bags").get().await().documents.associateBy { it.id }
+                    } catch (e: Exception) {
+                        emptyMap()
+                    }
+
+                    val storeMap = try {
+                        if (storeIds.isEmpty()) emptyMap()
+                        else db.collection("stores").get().await().documents.associateBy { it.id }
+                    } catch (e: Exception) {
+                        emptyMap()
+                    }
+
+                    val entities = snapshot.documents.map { doc ->
+                        val bagId = doc.getString("bagId") ?: ""
+                        val storeId = doc.getString("storeId") ?: ""
+                        val quantity = doc.getLong("quantity")?.toInt() ?: 1
+
+                        val bagDoc = bagMap[bagId]
+                        val storeDoc = storeMap[storeId]
+
+                        val unitPrice = bagDoc?.getDouble("price") ?: 0.0
+                        val createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time
+                            ?: doc.getLong("createdAt")
+                            ?: 0L
+
+                        ReservationEntity(
+                            id = doc.id,
+                            customerId = customerId,
+                            bagTitle = bagDoc?.getString("title") ?: "Verrassingspakket",
+                            storeName = storeDoc?.getString("name")
+                                ?: bagDoc?.getString("storeName")
+                                ?: "Onbekende winkel",
+                            storeAddress = storeDoc?.getString("address") ?: "",
+                            pickupCode = doc.getString("pickupCode") ?: "-",
+                            quantity = quantity,
+                            totalPrice = unitPrice * quantity,
+                            pickupWindow = bagDoc?.getString("pickupWindow") ?: "Niet opgegeven",
+                            status = normalizeReservationStatus(doc.getString("status")),
+                            createdAt = createdAtMillis
+                        )
+                    }
+
+                    reservationDao.syncReservations(customerId, entities)
+                }
+            }
+
+        awaitClose {
+            roomJob.cancel()
+            firestoreListener.remove()
+        }
+    }
+
+    private fun normalizeReservationStatus(rawStatus: String?): String {
+        return when (rawStatus?.trim()?.lowercase()) {
+            "opgehaald", "picked_up", "completed" -> "Opgehaald"
+            "geannuleerd", "cancelled", "canceled" -> "Geannuleerd"
+            else -> "Gereserveerd"
+        }
+    }
+
+    fun observeReservationsForOwner(ownerId: String): Flow<Result<List<MerchantReservation>>> = callbackFlow {
+        var reservationsListener: com.google.firebase.firestore.ListenerRegistration? = null
+
+        val storesListener = db.collection("stores")
+            .whereEqualTo("ownerId", ownerId)
+            .addSnapshotListener { storesSnapshot, storeError ->
+                if (storeError != null) {
+                    trySend(Result.failure(storeError))
+                    return@addSnapshotListener
+                }
+                if (storesSnapshot == null) return@addSnapshotListener
+
+                val storeMap = storesSnapshot.documents.associate { doc ->
+                    doc.id to (doc.getString("name") ?: "Onbekende winkel")
+                }
+
+                reservationsListener?.remove()
+
+                if (storeMap.isEmpty()) {
+                    trySend(Result.success(emptyList()))
+                    return@addSnapshotListener
+                }
+
+                reservationsListener = db.collection("reservations")
+                    .whereIn("storeId", storeMap.keys.take(30))
+                    .addSnapshotListener { resSnapshot, resError ->
+                        if (resError != null) {
+                            trySend(Result.failure(resError))
+                            return@addSnapshotListener
+                        }
+                        if (resSnapshot == null) return@addSnapshotListener
+
+                        launch {
+                            try {
+                                val bagsSnapshot = db.collection("bags")
+                                    .whereEqualTo("ownerId", ownerId)
+                                    .get()
+                                    .await()
+                                val bagMap = bagsSnapshot.documents.associateBy { it.id }
+                                val customerCache = mutableMapOf<String, String>()
+
+                                val reservations = resSnapshot.documents.map { doc ->
+                                    val storeId = doc.getString("storeId") ?: ""
+                                    val bagId = doc.getString("bagId") ?: ""
+                                    val customerId = doc.getString("customerId") ?: ""
+                                    val quantity = doc.getLong("quantity")?.toInt() ?: 1
+
+                                    val bagDoc = bagMap[bagId]
+                                    val bagTitle = bagDoc?.getString("title") ?: "Verrassingspakket"
+                                    val unitPrice = bagDoc?.getDouble("price") ?: 0.0
+                                    val pickupWindow = bagDoc?.getString("pickupWindow") ?: "Niet opgegeven"
+
+                                    val customerName = if (customerId.isNotBlank()) {
+                                        customerCache.getOrPut(customerId) {
+                                            try {
+                                                val userDoc = db.collection("users").document(customerId).get().await()
+                                                userDoc.getString("name")
+                                                    ?: userDoc.getString("email")
+                                                    ?: "Klant"
+                                            } catch (e: Exception) {
+                                                "Klant"
+                                            }
+                                        }
+                                    } else {
+                                        "Klant"
+                                    }
+
+                                    val createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time
+                                        ?: doc.getLong("createdAt")
+                                        ?: 0L
+
+                                    MerchantReservation(
+                                        id = doc.id,
+                                        bagId = bagId,
+                                        bagTitle = bagTitle,
+                                        storeId = storeId,
+                                        storeName = storeMap[storeId] ?: "Onbekende winkel",
+                                        customerId = customerId,
+                                        customerName = customerName,
+                                        pickupCode = doc.getString("pickupCode") ?: "-",
+                                        quantity = quantity,
+                                        totalPrice = unitPrice * quantity,
+                                        pickupWindow = pickupWindow,
+                                        status = normalizeReservationStatus(doc.getString("status")),
+                                        createdAt = createdAtMillis
+                                    )
+                                }.sortedByDescending { it.createdAt }
+
+                                trySend(Result.success(reservations))
+                            } catch (e: Exception) {
+                                trySend(Result.failure(e))
+                            }
+                        }
+                    }
+            }
+
+        awaitClose {
+            reservationsListener?.remove()
+            storesListener.remove()
+        }
+    }
+
+    suspend fun updateReservationStatus(
+        reservationId: String,
+        bagId: String,
+        quantity: Int,
+        newStatus: String
+    ): Result<Unit> {
+        return try {
+            val resRef = db.collection("reservations").document(reservationId)
+
+            if (newStatus == "Geannuleerd" && bagId.isNotBlank()) {
+                val bagRef = db.collection("bags").document(bagId)
+
+                db.runTransaction { transaction ->
+                    val resSnap = transaction.get(resRef)
+                    val bagSnap = transaction.get(bagRef)
+
+                    val currentStatus = normalizeReservationStatus(resSnap.getString("status"))
+                    if (currentStatus != "Gereserveerd") {
+                        throw Exception("Deze reservatie is al afgehandeld.")
+                    }
+
+                    transaction.update(resRef, "status", "Geannuleerd")
+
+                    if (bagSnap.exists()) {
+                        val currentQty = bagSnap.getLong("quantity")?.toInt() ?: 0
+                        transaction.update(bagRef, "quantity", currentQty + quantity)
+                    }
+                }.await()
+            } else {
+                resRef.update("status", newStatus).await()
+            }
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }
