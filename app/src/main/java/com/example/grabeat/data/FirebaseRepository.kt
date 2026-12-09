@@ -850,5 +850,37 @@ class FirebaseRepository {
             Result.failure(e)
         }
     }
+
+    suspend fun getPackageById(bagId: String): CustomerPackageItem? {
+        return try {
+            val bagDoc = db.collection("bags").document(bagId).get().await()
+            if (!bagDoc.exists()) return null
+
+            val storeId = bagDoc.getString("storeId") ?: return null
+            val storeDoc = db.collection("stores").document(storeId).get().await()
+            val geoPoint = storeDoc.getGeoPoint("location")
+
+            CustomerPackageItem(
+                bagId = bagDoc.id,
+                storeId = storeId,
+                storeName = bagDoc.getString("storeName")
+                    ?: storeDoc.getString("name")
+                    ?: "Onbekende winkel",
+                storeCategory = storeDoc.getString("category") ?: "",
+                storeAddress = storeDoc.getString("address") ?: "",
+                storeLat = geoPoint?.latitude ?: 0.0,
+                storeLon = geoPoint?.longitude ?: 0.0,
+                title = bagDoc.getString("title") ?: "Verrassingspakket",
+                description = bagDoc.getString("description") ?: "",
+                price = bagDoc.getDouble("price") ?: 0.0,
+                originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
+                quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
+                pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                imageBase64 = bagDoc.getString("imageBase64") ?: ""
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
 

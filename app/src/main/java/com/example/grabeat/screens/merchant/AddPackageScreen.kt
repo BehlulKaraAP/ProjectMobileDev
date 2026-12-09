@@ -47,27 +47,28 @@ fun AddPackageScreen(repository: FirebaseRepository) {
     val coroutineScope = rememberCoroutineScope()
 
     var stores by remember { mutableStateOf<List<FirebaseRepository.MerchantStore>>(emptyList()) }
-    var selectedStore by remember { mutableStateOf<FirebaseRepository.MerchantStore?>(null) }
+    var selectedStoreId by rememberSaveable { mutableStateOf<String?>(null)}
+    val selectedStore = stores.find { it.id == selectedStoreId }
     var storeDropdownExpanded by remember { mutableStateOf(false) }
     var isLoadingStores by remember { mutableStateOf(true) }
 
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var priceText by remember { mutableStateOf("") }
-    var originalValueText by remember { mutableStateOf("") }
-    var quantityText by remember { mutableStateOf("") }
-    var selectedDate by remember { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var priceText by rememberSaveable { mutableStateOf("") }
+    var originalValueText by rememberSaveable { mutableStateOf("") }
+    var quantityText by rememberSaveable { mutableStateOf("") }
+    var selectedDate by rememberSaveable { mutableStateOf("") }
 
-    var startHour by remember { mutableIntStateOf(17) }
-    var startMinute by remember { mutableIntStateOf(0) }
-    var endHour by remember { mutableIntStateOf(18) }
-    var endMinute by remember { mutableIntStateOf(0) }
-    var showStartTimePicker by remember { mutableStateOf(false) }
-    var showEndTimePicker by remember { mutableStateOf(false) }
+    var startHour by rememberSaveable { mutableIntStateOf(17) }
+    var startMinute by rememberSaveable { mutableIntStateOf(0) }
+    var endHour by rememberSaveable { mutableIntStateOf(18) }
+    var endMinute by rememberSaveable { mutableIntStateOf(0) }
+    var showStartTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
     val formattedTimeWindow =
         "${formatTime(startHour, startMinute)} - ${formatTime(endHour, endMinute)}"
 
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -83,8 +84,8 @@ fun AddPackageScreen(repository: FirebaseRepository) {
         if (uid != null) {
             repository.getStoresForOwner(uid).onSuccess { fetchedStores ->
                 stores = fetchedStores
-                if (fetchedStores.isNotEmpty()) {
-                    selectedStore = fetchedStores.first()
+                if (selectedStoreId == null && fetchedStores.isNotEmpty()) {
+                    selectedStoreId = fetchedStores.first().id
                 }
             }
         }
@@ -179,7 +180,7 @@ fun AddPackageScreen(repository: FirebaseRepository) {
                         DropdownMenuItem(
                             text = { Text(store.name) },
                             onClick = {
-                                selectedStore = store
+                                selectedStoreId = store.id
                                 storeDropdownExpanded = false
                             }
                         )

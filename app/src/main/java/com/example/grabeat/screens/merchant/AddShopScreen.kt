@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -30,16 +31,16 @@ fun AddShopScreen(repository: FirebaseRepository) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var shopName by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
+    var shopName by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var city by rememberSaveable { mutableStateOf("") }
 
     var categoryExpanded by remember { mutableStateOf(false) }
-    var selectedCategory by remember { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("") }
     val categories = listOf("Bakker", "Supermarkt", "Restaurant", "Slager")
 
-    var selectedPoint by remember { mutableStateOf<GeoPoint?>(null) }
-    var isGeocoding by remember { mutableStateOf(false) }
+    var selectedPoint by rememberSaveable { mutableStateOf<GeoPoint?>(null) }
+    var isGeocoding by rememberSaveable { mutableStateOf(false) }
 
     var isSaving by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf("") }

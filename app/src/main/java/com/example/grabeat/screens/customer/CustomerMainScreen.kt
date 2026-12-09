@@ -3,9 +3,11 @@ package com.example.grabeat.screens.customer
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -36,6 +38,7 @@ fun CustomerMainScreen(
 ) {
     val navController = rememberNavController()
     var selectedPackage by remember { mutableStateOf<FirebaseRepository.CustomerPackageItem?>(null) }
+    var selectedPackageId by rememberSaveable { mutableStateOf<String?>(null) }
     val items = listOf(
         CustomerScreen.Home,
         CustomerScreen.Map,
@@ -78,16 +81,28 @@ fun CustomerMainScreen(
             composable(CustomerScreen.Home.route) {
                 CustomerHomeScreen(repository = repository, onPackageClick = {pkg ->
                     selectedPackage = pkg
-                    navController.navigate("package_detail")
+                    navController.navigate("package_detail/${pkg.bagId}")
                 })
             }
             composable(CustomerScreen.Map.route) {
                 CustomerMapScreen(repository = repository, onPackageClick = {pkg ->
                     selectedPackage = pkg
-                    navController.navigate("package_detail")
+                    navController.navigate("package_detail/${pkg.bagId}")
                 })
             }
-            composable("package_detail") {
+            composable("package_detail/{bagId}") { backStackEntry ->
+                val bagId = backStackEntry.arguments?.getString("bagId") ?: return@composable
+
+                var currentPkg by remember {
+                    mutableStateOf(selectedPackage?.takeIf { it.bagId == bagId })
+                }
+
+                LaunchedEffect(bagId) {
+                    if (currentPkg == null) {
+                        currentPkg = repository.getPackageById(bagId)
+                    }
+                }
+
                 selectedPackage?.let { pkg ->
                     PackageDetailScreen(
                         pkg = pkg,

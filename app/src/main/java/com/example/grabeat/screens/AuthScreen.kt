@@ -11,6 +11,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,11 +26,11 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 
 @Composable
 fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
-    var isRegistering by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("customer") }
+    var isRegistering by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var role by rememberSaveable { mutableStateOf("customer") }
     var errorMessage by remember { mutableStateOf("") }
     var isLoading: Boolean by remember { mutableStateOf(false) }
 

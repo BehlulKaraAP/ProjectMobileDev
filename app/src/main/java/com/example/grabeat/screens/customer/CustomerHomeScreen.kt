@@ -40,6 +40,7 @@ import com.example.grabeat.R
 import android.location.Geocoder
 import android.os.Build
 import android.view.MotionEvent
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -211,7 +212,7 @@ fun CustomerLocationMapPicker(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var pinnedPoint by remember { mutableStateOf(GeoPoint(initialLat, initialLon)) }
+    var pinnedPoint by rememberSaveable { mutableStateOf(GeoPoint(initialLat, initialLon)) }
     var searchQuery by remember { mutableStateOf("") }
     var searchError by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
