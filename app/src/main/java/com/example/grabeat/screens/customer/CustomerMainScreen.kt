@@ -23,6 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.grabeat.data.FirebaseRepository
 import com.example.grabeat.R
+import com.example.grabeat.data.DarkModeSettingCard
 import com.example.grabeat.screens.merchant.ProfilePlaceholderScreen
 
 sealed class CustomerScreen(val route: String, val title: String, val iconResId: Int) {
@@ -215,6 +216,9 @@ fun ProfilePlaceholderScreen(repository: FirebaseRepository,
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        DarkModeSettingCard()
 
         Spacer(modifier = Modifier.weight(1f))
 

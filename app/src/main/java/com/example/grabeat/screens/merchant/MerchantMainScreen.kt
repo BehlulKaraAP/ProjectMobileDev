@@ -1,8 +1,6 @@
 package com.example.grabeat.screens.merchant
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.grabeat.R
+import com.example.grabeat.data.DarkModeSettingCard
 import com.example.grabeat.data.FirebaseRepository
 
 sealed class MerchantScreen(val route: String, val title: String, val iconResId: Int){
@@ -86,8 +85,10 @@ fun PlaceholderScreen(title: String) {
 @Composable
 fun ProfilePlaceholderScreen(title: String, onLogout: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(text = title, style = MaterialTheme.typography.headlineMedium)
+            Spacer(modifier = Modifier.height(24.dp))
+            DarkModeSettingCard()
             Button(onClick = onLogout, modifier = Modifier.padding(top = 16.dp)) {
                 Text("Uitloggen")
             }

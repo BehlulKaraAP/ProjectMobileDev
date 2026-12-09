@@ -6,6 +6,7 @@ import org.osmdroid.config.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.grabeat.data.FirebaseRepository
+import com.example.grabeat.data.ThemePreferences
 import com.example.grabeat.screens.AuthScreen
 import com.example.grabeat.screens.customer.CustomerMainScreen
 import com.example.grabeat.screens.merchant.MerchantMainScreen
@@ -42,7 +44,9 @@ class MainActivity : ComponentActivity() {
         val repository = FirebaseRepository()
 
         setContent {
-            GrabEatTheme {
+            val themePreferences = remember { ThemePreferences(applicationContext) }
+            val isDarkMode by themePreferences.isDarkModeFlow.collectAsState(initial = false)
+            GrabEatTheme (darkTheme = isDarkMode){
                 var isLoggedIn by remember {
                     mutableStateOf(repository.currentUser() != null)
                 }
