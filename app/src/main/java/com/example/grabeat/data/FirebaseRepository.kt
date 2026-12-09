@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import com.example.grabeat.data.local.ReservationDao
 import com.example.grabeat.data.local.ReservationEntity
 import kotlinx.coroutines.launch
+import com.google.firebase.firestore.FieldValue
 
 class FirebaseRepository {
 
@@ -880,6 +881,56 @@ class FirebaseRepository {
             )
         } catch (e: Exception) {
             null
+        }
+    }
+
+    // 1. Live stream van alle favoriete winkel-ID's van de klant
+    fun observeFavoriteStoreIds(uid: String): Flow<Set<String>> = callbackFlow {
+        val listener = db.collection("users").document(uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                val rawList = snapshot.get("favoriteStoreIds") as? List<*>
+                val ids = rawList?.mapNotNull { it as? String }?.toSet() ?: emptySet()
+                trySend(ids)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    // 2. Winkel toevoegen aan of verwijderen uit favorieten
+    suspend fun toggleFavoriteStore(
+        uid: String,
+        storeId: String,
+        isCurrentlyFavorite: Boolean
+    ): Result<Unit> {
+        return try {
+            val updateValue = if (isCurrentlyFavorite) {
+                FieldValue.arrayRemove(storeId)
+            } else {
+                FieldValue.arrayUnion(storeId)
+            }
+
+            db.collection("users").document(uid)
+                .set(
+                    mapOf("favoriteStoreIds" to updateValue),
+                    com.google.firebase.firestore.SetOptions.merge()
+                )
+                .await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // 3. Combineer favoriete ID's met winkels + hun actuele pakketten
+    fun observeFavoriteStores(uid: String): Flow<Result<List<StoreWithPackages>>> {
+        return combine(
+            observeFavoriteStoreIds(uid),
+            observeStoresWithAvailablePackages()
+        ) { favIds, storesResult ->
+            val allStores = storesResult.getOrElse { return@combine Result.failure(it) }
+            val favoriteStores = allStores.filter { it.storeId in favIds }
+            Result.success(favoriteStores)
         }
     }
 }

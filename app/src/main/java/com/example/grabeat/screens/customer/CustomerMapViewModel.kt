@@ -19,7 +19,8 @@ data class CustomerMapUiState(
     val hasUserLocation: Boolean = false,
     val stores: List<FirebaseRepository.StoreWithPackages> = emptyList(),
     val selectedStore: FirebaseRepository.StoreWithPackages? = null,
-    val errorMessage: String = ""
+    val errorMessage: String = "",
+    val favoriteStoreIds: Set<String> = emptySet()
 )
 
 class CustomerMapViewModel(
@@ -31,6 +32,7 @@ class CustomerMapViewModel(
 
     init {
         loadMapData()
+        observeFavorites()
     }
 
     fun loadMapData() {
@@ -118,6 +120,23 @@ class CustomerMapViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return CustomerMapViewModel(repository) as T
+        }
+    }
+
+    private fun observeFavorites() {
+        val uid = repository.currentUser()?.uid ?: return
+        viewModelScope.launch {
+            repository.observeFavoriteStoreIds(uid).collect { ids ->
+                _uiState.update { it.copy(favoriteStoreIds = ids) }
+            }
+        }
+    }
+
+    fun toggleFavorite(storeId: String) {
+        val uid = repository.currentUser()?.uid ?: return
+        val isFav = _uiState.value.favoriteStoreIds.contains(storeId)
+        viewModelScope.launch {
+            repository.toggleFavoriteStore(uid, storeId, isFav)
         }
     }
 }

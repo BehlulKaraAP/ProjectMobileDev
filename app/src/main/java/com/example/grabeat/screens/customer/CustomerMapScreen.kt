@@ -29,6 +29,9 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import java.util.Locale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.example.grabeat.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,10 +140,14 @@ fun CustomerMapScreen(
 
         val selectedStore = uiState.selectedStore
         if (selectedStore != null) {
+            val isFavorite = uiState.favoriteStoreIds.contains(selectedStore.storeId)
             ModalBottomSheet(
                 onDismissRequest = { viewModel.dismissSelectedStore() }
             ) {
-                StorePackagesSheetContent(store = selectedStore,
+                StorePackagesSheetContent(
+                    store = selectedStore,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = { viewModel.toggleFavorite(selectedStore.storeId) },
                     onPackageClick = {pkg ->
                         viewModel.dismissSelectedStore()
                         onPackageClick(pkg)
@@ -152,7 +159,7 @@ fun CustomerMapScreen(
 }
 
 @Composable
-private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackages, onPackageClick: (FirebaseRepository.CustomerPackageItem) -> Unit) {
+private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackages, onPackageClick: (FirebaseRepository.CustomerPackageItem) -> Unit, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -180,18 +187,33 @@ private fun StorePackagesSheetContent(store: FirebaseRepository.StoreWithPackage
                 }
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = String.format(Locale.GERMANY, "%.1f km", store.distanceKm),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.GERMANY, "%.1f km", store.distanceKm),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (isFavorite) R.drawable.select_check_box else R.drawable.check_box_outline_blank
+                        ),
+                        contentDescription = if (isFavorite) "Verwijder uit favorieten" else "Zet op favoriet",
+                        tint = if (isFavorite) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+
         }
 
         if (store.address.isNotBlank()) {

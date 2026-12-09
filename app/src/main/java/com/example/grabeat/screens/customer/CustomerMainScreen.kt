@@ -1,6 +1,7 @@
 package com.example.grabeat.screens.customer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -117,7 +118,19 @@ fun CustomerMainScreen(
                 CustomerReservationsScreen(repository = repository)
             }
             composable(CustomerScreen.Profile.route) {
-                ProfilePlaceholderScreen("Profiel", onLogout)
+                ProfilePlaceholderScreen(repository = repository,
+                    onNavigateToFavorites = {
+                        navController.navigate("favorite_stores")
+                    },
+                    onLogout = onLogout)
+            }
+            composable("favorite_stores") {
+                FavoriteStoresScreen(
+                    repository = repository,
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    }
+                )
             }
         }
     }
@@ -138,13 +151,78 @@ private fun CustomerPlaceholderScreen(title: String) {
 }
 
 @Composable
-fun ProfilePlaceholderScreen(title: String, onLogout: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = title, style = MaterialTheme.typography.headlineMedium)
-            Button(onClick = onLogout, modifier = Modifier.padding(top = 16.dp)) {
-                Text("Uitloggen")
+fun ProfilePlaceholderScreen(repository: FirebaseRepository,
+                             onNavigateToFavorites: () -> Unit,
+                             onLogout: () -> Unit
+) {
+    val email = repository.currentUser()?.email ?: ""
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "Mijn profiel",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        if (email.isNotBlank()) {
+            Text(
+                text = email,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Card(
+            onClick = onNavigateToFavorites,
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.select_check_box),
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color(0xFFFFB300),
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Favoriete winkels",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Bekijk je opgeslagen winkels",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Button(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Uitloggen")
         }
     }
 }
