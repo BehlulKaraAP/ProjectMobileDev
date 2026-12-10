@@ -13,6 +13,10 @@ import com.example.grabeat.data.local.ReservationDao
 import com.example.grabeat.data.local.ReservationEntity
 import kotlinx.coroutines.launch
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.Timestamp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class FirebaseRepository {
 
@@ -137,7 +141,8 @@ class FirebaseRepository {
         price: Double,
         originalValue: Double,
         quantity: Int,
-        pickupWindow: String,
+        pickupStart: Timestamp,
+        pickupEnd: Timestamp,
         imageBase64: String
     ): Result<String> {
         return try {
@@ -150,7 +155,8 @@ class FirebaseRepository {
                 "price" to price,
                 "originalValue" to originalValue,
                 "quantity" to quantity,
-                "pickupWindow" to pickupWindow.trim(),
+                "pickupStart" to pickupStart,
+                "pickupEnd" to pickupEnd,
                 "imageBase64" to imageBase64,
                 "createdAt" to System.currentTimeMillis()
             )
@@ -193,7 +199,7 @@ class FirebaseRepository {
                     price = doc.getDouble("price") ?: 0.0,
                     originalValue = doc.getDouble("originalValue") ?: 0.0,
                     quantity = doc.getLong("quantity")?.toInt() ?: 0,
-                    pickupWindow = doc.getString("pickupWindow") ?: "",
+                    pickupWindow = formatPickupTimestamps(doc),
                     imageBase64 = doc.getString("imageBase64") ?: "",
                     createdAt = doc.getLong("createdAt") ?: 0L
                 )
@@ -263,7 +269,7 @@ class FirebaseRepository {
                 val bagDoc = bagMap[bagId]
                 val bagTitle = bagDoc?.getString("title") ?: "Verrassingspakket"
                 val unitPrice = bagDoc?.getDouble("price") ?: 0.0
-                val pickupWindow = bagDoc?.getString("pickupWindow") ?: "Niet opgegeven"
+                val pickupWindow = bagDoc?.let {formatPickupTimestamps(it)} ?: "Niet opgegeven"
 
                 val customerName = if (customerId.isNotBlank()) {
                     customerCache.getOrPut(customerId) {
@@ -384,6 +390,7 @@ class FirebaseRepository {
             val storeDocs = storesSnapshot.documents.associateBy { it.id }
 
             val items = bagsSnapshot.documents.mapNotNull { bagDoc ->
+                if (isBagExpired(bagDoc)) return@mapNotNull null
                 val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
                 val storeDoc = storeDocs[storeId]
                 val geoPoint = storeDoc?.getGeoPoint("location")
@@ -403,7 +410,7 @@ class FirebaseRepository {
                     price = bagDoc.getDouble("price") ?: 0.0,
                     originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
                     quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
-                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    pickupWindow = formatPickupTimestamps(bagDoc)   ,
                     imageBase64 = bagDoc.getString("imageBase64") ?: ""
                 )
             }
@@ -436,6 +443,7 @@ class FirebaseRepository {
             val storeDocs = storesSnapshot.documents.associateBy { it.id }
 
             val packagesByStore = bagsSnapshot.documents.mapNotNull { bagDoc ->
+                if (isBagExpired(bagDoc)) return@mapNotNull null
                 val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
                 val storeDoc = storeDocs[storeId]
                 val geoPoint = storeDoc?.getGeoPoint("location")
@@ -455,7 +463,7 @@ class FirebaseRepository {
                     price = bagDoc.getDouble("price") ?: 0.0,
                     originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
                     quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
-                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    pickupWindow = formatPickupTimestamps(bagDoc),
                     imageBase64 = bagDoc.getString("imageBase64") ?: ""
                 )
             }.groupBy { it.storeId }
@@ -555,6 +563,7 @@ class FirebaseRepository {
             val storeDocs = storeDocsList.associateBy { it.id }
 
             val items = bagDocsList.mapNotNull { bagDoc ->
+                if (isBagExpired(bagDoc)) return@mapNotNull null
                 val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
                 val storeDoc = storeDocs[storeId]
                 val geoPoint = storeDoc?.getGeoPoint("location")
@@ -574,7 +583,7 @@ class FirebaseRepository {
                     price = bagDoc.getDouble("price") ?: 0.0,
                     originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
                     quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
-                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    pickupWindow = formatPickupTimestamps(bagDoc),
                     imageBase64 = bagDoc.getString("imageBase64") ?: ""
                 )
             }
@@ -591,6 +600,7 @@ class FirebaseRepository {
             val storeDocs = storeDocsList.associateBy { it.id }
 
             val packagesByStore = bagDocsList.mapNotNull { bagDoc ->
+                if (isBagExpired(bagDoc)) return@mapNotNull null
                 val storeId = bagDoc.getString("storeId") ?: return@mapNotNull null
                 val storeDoc = storeDocs[storeId]
                 val geoPoint = storeDoc?.getGeoPoint("location")
@@ -610,7 +620,7 @@ class FirebaseRepository {
                     price = bagDoc.getDouble("price") ?: 0.0,
                     originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
                     quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
-                    pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                    pickupWindow = formatPickupTimestamps(bagDoc),
                     imageBase64 = bagDoc.getString("imageBase64") ?: ""
                 )
             }.groupBy { it.storeId }
@@ -688,7 +698,7 @@ class FirebaseRepository {
                             pickupCode = doc.getString("pickupCode") ?: "-",
                             quantity = quantity,
                             totalPrice = unitPrice * quantity,
-                            pickupWindow = bagDoc?.getString("pickupWindow") ?: "Niet opgegeven",
+                            pickupWindow = bagDoc?.let { formatPickupTimestamps(it) } ?: "Niet opgegeven",
                             status = normalizeReservationStatus(doc.getString("status")),
                             createdAt = createdAtMillis
                         )
@@ -762,7 +772,7 @@ class FirebaseRepository {
                                     val bagDoc = bagMap[bagId]
                                     val bagTitle = bagDoc?.getString("title") ?: "Verrassingspakket"
                                     val unitPrice = bagDoc?.getDouble("price") ?: 0.0
-                                    val pickupWindow = bagDoc?.getString("pickupWindow") ?: "Niet opgegeven"
+                                    val pickupWindow = bagDoc?.let { formatPickupTimestamps(it) } ?: "Niet opgegeven"
 
                                     val customerName = if (customerId.isNotBlank()) {
                                         customerCache.getOrPut(customerId) {
@@ -876,7 +886,7 @@ class FirebaseRepository {
                 price = bagDoc.getDouble("price") ?: 0.0,
                 originalValue = bagDoc.getDouble("originalValue") ?: 0.0,
                 quantity = bagDoc.getLong("quantity")?.toInt() ?: 0,
-                pickupWindow = bagDoc.getString("pickupWindow") ?: "",
+                pickupWindow = formatPickupTimestamps(bagDoc),
                 imageBase64 = bagDoc.getString("imageBase64") ?: ""
             )
         } catch (e: Exception) {
@@ -932,6 +942,20 @@ class FirebaseRepository {
             val favoriteStores = allStores.filter { it.storeId in favIds }
             Result.success(favoriteStores)
         }
+    }
+
+    private fun formatPickupTimestamps(doc: DocumentSnapshot): String {
+        val start = doc.getTimestamp("pickupStart")?.toDate() ?: return "Niet opgegeven"
+        val end = doc.getTimestamp("pickupEnd")?.toDate() ?: return "Niet opgegeven"
+
+        val dateFormat = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        return "${dateFormat.format(start)} (${timeFormat.format(start)} - ${timeFormat.format(end)})"
+    }
+
+    private fun isBagExpired(doc: DocumentSnapshot): Boolean {
+        val end = doc.getTimestamp("pickupEnd")?.toDate() ?: return false
+        return end.before(Date())
     }
 }
 

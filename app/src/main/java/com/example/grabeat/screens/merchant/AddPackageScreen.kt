@@ -39,6 +39,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
+import com.google.firebase.Timestamp
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -495,6 +497,22 @@ fun AddPackageScreen(repository: FirebaseRepository) {
                         isError = true
                         statusMessage = "Kies eerst een foto voor het pakket."
                     } else {
+                        val selectedDateMillis = datePickerState.selectedDateMillis
+                        if (selectedDateMillis == null) {
+                            isError = true
+                            statusMessage = "Kies eerst een geldige datum."
+                            return@Button
+                        }
+
+                        val pickupStart = combineDateAndTimeToTimestamp(selectedDateMillis, startHour, startMinute)
+                        val pickupEnd = combineDateAndTimeToTimestamp(selectedDateMillis, endHour, endMinute)
+
+                        if (!pickupEnd.toDate().after(pickupStart.toDate())) {
+                            isError = true
+                            statusMessage = "De eindtijd moet na de starttijd liggen."
+                            return@Button
+                        }
+
                         isSaving = true
                         coroutineScope.launch {
                             val result = repository.addPackage(
@@ -506,7 +524,8 @@ fun AddPackageScreen(repository: FirebaseRepository) {
                                 price = price,
                                 originalValue = originalValue,
                                 quantity = quantity,
-                                pickupWindow = "$selectedDate (${formattedTimeWindow.trim()})",
+                                pickupStart = pickupStart,
+                                pickupEnd = pickupEnd,
                                 imageBase64 = imageBase64
                             )
                             isSaving = false
@@ -520,6 +539,7 @@ fun AddPackageScreen(repository: FirebaseRepository) {
                                 originalValueText = ""
                                 quantityText = ""
                                 selectedDate = ""
+                                datePickerState.selectedDateMillis = null
                                 startHour = 17
                                 startMinute = 0
                                 endHour = 18
@@ -609,4 +629,20 @@ private fun formatMillisToDate(millis: Long): String {
 
 private fun formatTime(hour: Int, minute: Int): String {
     return String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
+}
+
+private fun combineDateAndTimeToTimestamp(utcDateMillis: Long, hour: Int, minute: Int): Timestamp {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcDateMillis
+    }
+    val localCal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+        set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return Timestamp(localCal.time)
 }
