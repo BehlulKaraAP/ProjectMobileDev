@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.grabeat.data.FirebaseRepository
+import com.example.grabeat.data.local.GrabEatDatabase
+import com.example.grabeat.data.remote.NominatimRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +32,9 @@ import java.util.Locale
 fun AddShopScreen(repository: FirebaseRepository) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val nominatimRepository = remember {
+        NominatimRepository(GrabEatDatabase.getDatabase(context).cachedAddressDao())
+    }
 
     var shopName by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
@@ -145,9 +150,16 @@ fun AddShopScreen(repository: FirebaseRepository) {
 
                                     isGeocoding = true
                                     coroutineScope.launch {
-                                        val locationData = getAddressAndCity(ctx, geoPoint.latitude, geoPoint.longitude)
-                                        address = locationData.first
-                                        city = locationData.second
+                                        nominatimRepository.reverseGeocodeBuilding(
+                                            lat = geoPoint.latitude,
+                                            lon = geoPoint.longitude
+                                        ).onSuccess { cached ->
+                                            address = cached.streetAndNumber.ifBlank { "Adres niet gevonden" }
+                                            city = cached.city
+                                        }.onFailure {
+                                            address = "Kon adres niet ophalen"
+                                            city = ""
+                                        }
                                         isGeocoding = false
                                     }
                                 }
@@ -222,29 +234,6 @@ fun AddShopScreen(repository: FirebaseRepository) {
             } else {
                 Text("Winkel Opslaan")
             }
-        }
-    }
-}
-
-suspend fun getAddressAndCity(context: Context, lat: Double, lon: Double): Pair<String, String> {
-    return withContext(Dispatchers.IO) {
-        try {
-            val geocoder = Geocoder(context, Locale.getDefault())
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val addresses = geocoder.getFromLocation(lat, lon, 1)
-                val addressLine = addresses?.firstOrNull()?.getAddressLine(0) ?: "Adres niet gevonden"
-                val city = addresses?.firstOrNull()?.locality ?: addresses?.firstOrNull()?.subAdminArea ?: ""
-                Pair(addressLine, city)
-            } else {
-                @Suppress("DEPRECATION")
-                val addresses = geocoder.getFromLocation(lat, lon, 1)
-                val addressLine = addresses?.firstOrNull()?.getAddressLine(0) ?: "Adres niet gevonden"
-                val city = addresses?.firstOrNull()?.locality ?: addresses?.firstOrNull()?.subAdminArea ?: ""
-                Pair(addressLine, city)
-            }
-        } catch (e: Exception) {
-            Pair("Kon adres niet ophalen", "")
         }
     }
 }

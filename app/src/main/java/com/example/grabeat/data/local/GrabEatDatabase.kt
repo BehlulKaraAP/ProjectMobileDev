@@ -6,13 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [ReservationEntity::class],
-    version = 1,
+    entities = [ReservationEntity::class, CachedAddress::class],
+    version = 2,
     exportSchema = false
 )
 abstract class GrabEatDatabase : RoomDatabase() {
 
     abstract fun reservationDao(): ReservationDao
+    abstract fun cachedAddressDao(): CachedAddressDao
 
     companion object {
         @Volatile

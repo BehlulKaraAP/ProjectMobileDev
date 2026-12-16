@@ -10,6 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.grabeat.data.FirebaseRepository
+import com.example.grabeat.data.local.GrabEatDatabase
+import com.example.grabeat.data.remote.NominatimRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -255,32 +257,15 @@ class CustomerHomeViewModel(
         context: Context,
         latitude: Double,
         longitude: Double
-    ): String = withContext(Dispatchers.IO) {
-        try {
-            val geocoder = Geocoder(context, Locale("nl", "BE"))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                suspendCancellableCoroutine { cont ->
-                    geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
-                        val addr = addresses.firstOrNull()
-                        val city = addr?.locality
-                            ?: addr?.subAdminArea
-                            ?: addr?.adminArea
-                            ?: "jouw buurt"
-                        cont.resume(city)
-                    }
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val addresses = geocoder.getFromLocation(latitude, longitude, 1)
-                val addr = addresses?.firstOrNull()
-                addr?.locality
-                    ?: addr?.subAdminArea
-                    ?: addr?.adminArea
-                    ?: "jouw buurt"
-            }
-        } catch (e: Exception) {
-            "jouw buurt"
-        }
+    ): String {
+        val nominatimRepository = NominatimRepository(
+            GrabEatDatabase.getDatabase(context).cachedAddressDao()
+        )
+        return nominatimRepository.reverseGeocodeCity(latitude, longitude)
+            .getOrNull()
+            ?.city
+            ?.takeIf { it.isNotBlank() }
+            ?: "jouw buurt"
     }
 
     class Factory(private val repository: FirebaseRepository) : ViewModelProvider.Factory {
