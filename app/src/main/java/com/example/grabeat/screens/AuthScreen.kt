@@ -3,6 +3,7 @@ package com.example.grabeat.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import kotlinx.coroutines.coroutineScope
 
 @Composable
 fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
@@ -33,6 +35,9 @@ fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
     var role by rememberSaveable { mutableStateOf("customer") }
     var errorMessage by remember { mutableStateOf("") }
     var isLoading: Boolean by remember { mutableStateOf(false) }
+
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var infoMessage by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
 
@@ -115,7 +120,35 @@ fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
             singleLine = true
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        if (!isRegistering) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                TextButton(
+                    onClick = {
+                        errorMessage = ""
+                        infoMessage = ""
+                        showResetDialog = true
+                    }
+                ) {
+                    Text("Wachtwoord vergeten?")
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+
+        if (infoMessage.isNotBlank()) {
+            Text(
+                text = infoMessage,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         if (errorMessage.isNotBlank()) {
             Text(
@@ -130,6 +163,7 @@ fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
         Button(
             onClick = {
                 errorMessage = ""
+                infoMessage = ""
 
                 if (email.trim().isEmpty() || password.isEmpty()) {
                     errorMessage = "Vul je e-mail en wachtwoord in."
@@ -181,6 +215,7 @@ fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
             onClick = {
                 isRegistering = !isRegistering
                 errorMessage = ""
+                infoMessage = ""
             }
         ) {
             Text(
@@ -193,9 +228,88 @@ fun AuthScreen(repository: FirebaseRepository, onLoginSuccess: () -> Unit){
         }
     }
 
+    if (showResetDialog) {
+        var resetEmail by rememberSaveable { mutableStateOf(email) }
+        var isSendingReset by remember { mutableStateOf(false) }
+        var dialogError by remember { mutableStateOf("") }
 
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSendingReset) showResetDialog = false
+            },
+            title = { Text("Wachtwoord herstellen") },
+            text = {
+                Column {
+                    Text(
+                        text = "Vul je e-mailadres in. We sturen je een link om een nieuw wachtwoord in te stellen.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = {
+                            resetEmail = it
+                            dialogError = ""
+                        },
+                        label = { Text("E-mailadres") },
+                        singleLine = true,
+                        enabled = !isSendingReset,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (dialogError.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = dialogError,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSendingReset,
+                    onClick = {
+                        val trimmed = resetEmail.trim()
+                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+                            dialogError = "Vul een geldig e-mailadres in."
+                            return@TextButton
+                        }
 
+                        isSendingReset = true
+                        scope.launch {
+                            val result = repository.sendPasswordResetEmail(trimmed)
+                            isSendingReset = false
 
-
+                            result.onSuccess {
+                                email = trimmed
+                                showResetDialog = false
+                                infoMessage = "Er is een herstellink verstuurd. Controleer ook je spamfolder."
+                            }.onFailure { error ->
+                                dialogError = error.localizedMessage ?: "Versturen mislukt."
+                            }
+                        }
+                    }
+                ) {
+                    if (isSendingReset) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Verstuur link")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSendingReset,
+                    onClick = { showResetDialog = false }
+                ) {
+                    Text("Annuleren")
+                }
+            }
+        )
+    }
 
 }

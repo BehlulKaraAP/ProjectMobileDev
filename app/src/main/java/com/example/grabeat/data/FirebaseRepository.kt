@@ -957,5 +957,17 @@ class FirebaseRepository {
         val end = doc.getTimestamp("pickupEnd")?.toDate() ?: return false
         return end.before(Date())
     }
+
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+        return try {
+            if (email.trim().isBlank()) {
+                return Result.failure(Exception("Vul een geldig e-mailadres in."))
+            }
+            auth.sendPasswordResetEmail(email.trim()).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
