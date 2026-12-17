@@ -2,26 +2,19 @@ package com.example.grabeat.screens.customer
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.grabeat.data.FirebaseRepository
 import com.example.grabeat.data.local.GrabEatDatabase
 import com.example.grabeat.data.remote.NominatimRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import java.util.Locale
-import kotlin.coroutines.resume
 
 data class CustomerHomeUiState(
     val isLoading: Boolean = true,
