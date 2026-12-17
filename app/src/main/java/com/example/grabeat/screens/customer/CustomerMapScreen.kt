@@ -46,59 +46,67 @@ fun CustomerMapScreen(
     var hasCenteredOnUser by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.OpenTopo)
-                    setMultiTouchControls(true)
-                    controller.setZoom(13.5)
-                    controller.setCenter(GeoPoint(uiState.userLat, uiState.userLon))
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(2.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    MapView(ctx).apply {
+                        setTileSource(TileSourceFactory.OpenTopo)
+                        setMultiTouchControls(true)
+                        controller.setZoom(13.5)
+                        controller.setCenter(GeoPoint(uiState.userLat, uiState.userLon))
 
-                    setOnTouchListener { v, event ->
-                        if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
-                            v.parent?.requestDisallowInterceptTouchEvent(true)
-                        }
-                        false
-                    }
-                }
-            },
-            update = { mapView ->
-                //Marker op klant locatie zetten
-                if (uiState.hasUserLocation && !hasCenteredOnUser) {
-                    mapView.controller.setCenter(GeoPoint(uiState.userLat, uiState.userLon))
-                    hasCenteredOnUser = true
-                }
-
-                mapView.overlays.clear()
-
-                if (uiState.hasUserLocation) {
-                    val userMarker = Marker(mapView).apply {
-                        position = GeoPoint(uiState.userLat, uiState.userLon)
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        title = "Jouw locatie"
-                        alpha = 0.7f
-                    }
-                    mapView.overlays.add(userMarker)
-                }
-
-                uiState.stores.forEach { store ->
-                    val storeMarker = Marker(mapView).apply {
-                        position = GeoPoint(store.latitude, store.longitude)
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        title = store.name
-                        snippet = "${store.availablePackages.size} pakket(ten) beschikbaar"
-                        setOnMarkerClickListener { _, _ ->
-                            viewModel.selectStore(store)
-                            true
+                        setOnTouchListener { v, event ->
+                            if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                            false
                         }
                     }
-                    mapView.overlays.add(storeMarker)
-                }
+                },
+                update = { mapView ->
+                    //Marker op klant locatie zetten
+                    if (uiState.hasUserLocation && !hasCenteredOnUser) {
+                        mapView.controller.setCenter(GeoPoint(uiState.userLat, uiState.userLon))
+                        hasCenteredOnUser = true
+                    }
 
-                mapView.invalidate()
-            }
-        )
+                    mapView.overlays.clear()
+
+                    if (uiState.hasUserLocation) {
+                        val userMarker = Marker(mapView).apply {
+                            position = GeoPoint(uiState.userLat, uiState.userLon)
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                            title = "Jouw locatie"
+                            alpha = 0.7f
+                        }
+                        mapView.overlays.add(userMarker)
+                    }
+
+                    uiState.stores.forEach { store ->
+                        val storeMarker = Marker(mapView).apply {
+                            position = GeoPoint(store.latitude, store.longitude)
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                            title = store.name
+                            snippet = "${store.availablePackages.size} pakket(ten) beschikbaar"
+                            setOnMarkerClickListener { _, _ ->
+                                viewModel.selectStore(store)
+                                true
+                            }
+                        }
+                        mapView.overlays.add(storeMarker)
+                    }
+
+                    mapView.invalidate()
+                }
+            )
+        }
 
         Surface(
             shape = RoundedCornerShape(16.dp),
