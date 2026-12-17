@@ -16,7 +16,9 @@ data class CustomerMapUiState(
     val userLat: Double = 51.2194,
     val userLon: Double = 4.4025,
     val hasUserLocation: Boolean = false,
+    val searchQuery: String = "",
     val stores: List<FirebaseRepository.StoreWithPackages> = emptyList(),
+    val filteredStores: List<FirebaseRepository.StoreWithPackages> = emptyList(),
     val selectedStore: FirebaseRepository.StoreWithPackages? = null,
     val errorMessage: String = "",
     val favoriteStoreIds: Set<String> = emptySet()
@@ -76,10 +78,12 @@ class CustomerMapViewModel(
                         val updatedSelectedStore = state.selectedStore?.let { currentSelected ->
                             storesWithDistance.find { it.storeId == currentSelected.storeId }
                         }
+                        val filtered = filterStores(storesWithDistance, state.searchQuery)
 
                         state.copy(
                             isLoading = false,
                             stores = storesWithDistance,
+                            filteredStores = filtered,
                             selectedStore = updatedSelectedStore,
                             errorMessage = ""
                         )
@@ -93,6 +97,28 @@ class CustomerMapViewModel(
                     }
                 }
             }
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { state ->
+            val filtered = filterStores(state.stores, query)
+            state.copy(
+                searchQuery = query,
+                filteredStores = filtered
+            )
+        }
+    }
+
+    private fun filterStores(
+        stores: List<FirebaseRepository.StoreWithPackages>,
+        query: String
+    ): List<FirebaseRepository.StoreWithPackages> {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return stores
+        return stores.filter { store ->
+            store.name.startsWith(trimmed, ignoreCase = true) ||
+                    store.name.split(" ").any { word -> word.startsWith(trimmed, ignoreCase = true) }
         }
     }
 

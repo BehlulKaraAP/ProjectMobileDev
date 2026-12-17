@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,7 +78,7 @@ fun CustomerMapScreen(
             elevation = CardDefaults.cardElevation(2.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 140.dp, bottom = 16.dp)
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -115,7 +116,7 @@ fun CustomerMapScreen(
                         mapView.overlays.add(userMarker)
                     }
 
-                    uiState.stores.forEach { store ->
+                    uiState.filteredStores.forEach { store ->
                         val storeMarker = Marker(mapView).apply {
                             position = GeoPoint(store.latitude, store.longitude)
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
@@ -141,21 +142,44 @@ fun CustomerMapScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(16.dp)
+                .fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = { viewModel.onSearchQueryChange(it) },
+                    placeholder = { Text("Zoek op winkelnaam...") },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.search),
+                            contentDescription = "Zoeken"
+                        )
+                    },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotBlank()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                Text("✕", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 if (uiState.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Winkels laden...",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Winkels laden...",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 } else if (uiState.errorMessage.isNotBlank()) {
                     Text(
                         text = uiState.errorMessage,
@@ -164,7 +188,11 @@ fun CustomerMapScreen(
                     )
                 } else {
                     Text(
-                        text = "${uiState.stores.size} winkels op de kaart • Tik op een pin",
+                        text = if (uiState.searchQuery.isBlank()) {
+                            "${uiState.filteredStores.size} winkels op de kaart • Tik op een pin"
+                        } else {
+                            "${uiState.filteredStores.size} winkel(s) gevonden voor \"${uiState.searchQuery}\""
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
