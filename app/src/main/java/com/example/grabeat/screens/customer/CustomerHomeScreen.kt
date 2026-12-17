@@ -3,8 +3,6 @@ package com.example.grabeat.screens.customer
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.location.Geocoder
-import android.os.Build
 import android.util.Base64
 import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +58,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.grabeat.R
 import com.example.grabeat.data.FirebaseRepository
+import com.example.grabeat.data.local.GrabEatDatabase
+import com.example.grabeat.data.remote.NominatimRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -237,6 +237,9 @@ fun CustomerLocationMapPicker(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val nominatimRepository = remember {
+        NominatimRepository(GrabEatDatabase.getDatabase(context).cachedAddressDao())
+    }
 
     var pinnedPoint by rememberSaveable { mutableStateOf(GeoPoint(initialLat, initialLon)) }
     var searchQuery by remember { mutableStateOf("") }
@@ -289,7 +292,8 @@ fun CustomerLocationMapPicker(
                         isSearching = true
                         searchError = ""
                         coroutineScope.launch {
-                            val result = geocodePlaceName(context, searchQuery.trim())
+                            val coords = nominatimRepository.searchPlace(searchQuery.trim()).getOrNull()
+                            val result = coords?.let { GeoPoint(it.first, it.second) }
                             isSearching = false
                             if (result != null) {
                                 pinnedPoint = result
@@ -389,34 +393,6 @@ fun CustomerLocationMapPicker(
         ) {
             Text("Bevestig deze locatie")
         }
-    }
-}
-
-private suspend fun geocodePlaceName(
-    context: android.content.Context,
-    query: String
-): GeoPoint? = withContext(Dispatchers.IO) {
-    try {
-        val geocoder = Geocoder(context, Locale("nl", "BE"))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            suspendCancellableCoroutine { cont ->
-                geocoder.getFromLocationName(query, 1) { addresses ->
-                    val addr = addresses.firstOrNull()
-                    if (addr != null) {
-                        cont.resume(GeoPoint(addr.latitude, addr.longitude))
-                    } else {
-                        cont.resume(null)
-                    }
-                }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            val addresses = geocoder.getFromLocationName(query, 1)
-            val addr = addresses?.firstOrNull()
-            if (addr != null) GeoPoint(addr.latitude, addr.longitude) else null
-        }
-    } catch (e: Exception) {
-        null
     }
 }
 

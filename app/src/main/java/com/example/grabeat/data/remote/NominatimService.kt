@@ -29,6 +29,12 @@ data class NominatimAddress(
     @SerializedName("municipality") val municipality: String?
 )
 
+data class NominatimSearchResponse(
+    @SerializedName("lat") val lat: String?,
+    @SerializedName("lon") val lon: String?,
+    @SerializedName("display_name") val displayName: String?
+)
+
 interface NominatimApi {
     @GET("reverse")
     suspend fun reverseGeocode(
@@ -38,6 +44,13 @@ interface NominatimApi {
         @Query("zoom") zoom: Int,
         @Query("addressdetails") addressDetails: Int = 1
     ): NominatimResponse
+
+    @GET("search")
+    suspend fun search(
+        @Query("q") query: String,
+        @Query("format") format: String = "json",
+        @Query("limit") limit: Int = 1
+    ): List<NominatimSearchResponse>
 }
 
 class NominatimRepository(
@@ -77,6 +90,36 @@ class NominatimRepository(
     //Voor klant om locatie te kiezen op map
     suspend fun reverseGeocodeCity(lat: Double, lon: Double): Result<CachedAddress> {
         return reverseGeocodeCached(lat = lat, lon = lon, zoom = 10)
+    }
+
+    //Voor klant om te zoeken op plaatsnaam (Forward Geocoding via Nominatim)
+    suspend fun searchPlace(query: String): Result<Pair<Double, Double>?> {
+        return try {
+            rateLimitMutex.withLock {
+                val now = System.currentTimeMillis()
+                val elapsed = now - lastRequestTimeMillis
+                if (elapsed < 1000L) {
+                    delay(1000L - elapsed)
+                }
+                lastRequestTimeMillis = System.currentTimeMillis()
+
+                val response = api.search(query = query, limit = 1)
+                val firstResult = response.firstOrNull()
+                if (firstResult != null) {
+                    val lat = firstResult.lat?.toDoubleOrNull()
+                    val lon = firstResult.lon?.toDoubleOrNull()
+                    if (lat != null && lon != null) {
+                        Result.success(Pair(lat, lon))
+                    } else {
+                        Result.success(null)
+                    }
+                } else {
+                    Result.success(null)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     private suspend fun reverseGeocodeCached(
